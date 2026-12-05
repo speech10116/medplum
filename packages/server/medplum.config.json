@@ -4,7 +4,14 @@
   "appBaseUrl": "http://localhost:3000/",
   "binaryStorage": "file:./binary/",
   "storageBaseUrl": "http://localhost:8103/storage/",
-  "supportEmail": "\"Medplum\" <support@medplum.com>",
+  "supportEmail": "downriverspeech@gmail.com",
+  "emailProvider": "smtp",
+  "smtp": {
+    "host": "smtp.gmail.com",
+    "port": 587,
+    "username": "downriverspeech@gmail.com",
+    "password": "Ginoman1!"
+  },
   "googleClientId": "397236612778-c0b5tnjv98frbo1tfuuha5vkme3cmq4s.apps.googleusercontent.com",
   "googleClientSecret": "",
   "botLambdaRoleArn": "",
@@ -14,6 +21,7 @@
   "allowedOrigins": "*",
   "introspectionEnabled": true,
   "rateLimitsEnabled": false,
+
   "database": {
     "host": "localhost",
     "port": 5432,
