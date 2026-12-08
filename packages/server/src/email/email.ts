@@ -13,6 +13,7 @@ import type { Repository } from '../fhir/repo';
 import { globalLogger } from '../logger';
 import { getBinaryStorage } from '../storage/loader';
 import { safeFetch } from '../util/url';
+import { getEhloName } from './ehlo';
 import {
   applyFromDisplayName,
   getFromAddress,
@@ -139,6 +140,11 @@ async function sendEmailViaSmtp(
       pass: smtpConfig.password,
     },
   };
+  // Announce a real domain name instead of Nodemailer's "[127.0.0.1]" fallback.
+  const ehloName = getEhloName(options.sender);
+  if (ehloName) {
+    transportOptions.name = ehloName;
+  }
   if (projectId) {
     if (!getConfig().allowUnsafeOutbound) {
       transportOptions.getSocket = getProjectSmtpSocket(projectId);
