@@ -82,6 +82,15 @@ jobs:
         if: steps.changed.outputs.has_files == 'true'
         run: PGPASSWORD=medplum psql -h localhost -U medplum -d medplum -f ./postgres/init_test.sql
 
+      # The empty test database has no tables yet. The seed test creates them and loads the base data, as in scripts/test.sh.
+      - name: Seed the test database
+        if: steps.changed.outputs.has_files == 'true'
+        working-directory: packages/server
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: 5432
+        run: SHOULD_RUN_SEED_TEST="$(date)" npm run test:seed
+
       - name: Run the related server tests
         if: steps.changed.outputs.has_files == 'true'
         working-directory: packages/server
