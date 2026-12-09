@@ -13,7 +13,13 @@ env:
   IMAGE: ghcr.io/speech10116/medplum-server
 
 jobs:
+  # The image is only built and pushed if the tests pass.
+  test:
+    name: Test before building the image
+    uses: ./.github/workflows/nas-tests.yml
+
   build-image:
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
