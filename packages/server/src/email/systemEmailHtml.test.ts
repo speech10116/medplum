@@ -50,4 +50,13 @@ describe('system email HTML', () => {
     expect(renderSystemEmailHtml('Hi', 'Hello', on)).toContain('123 Main St');
     expect(renderSystemEmailHtml('Hi', 'Hello', off)).not.toContain('123 Main St');
   });
+
+  test('shows the logo only when asked and when the saved path is valid', () => {
+    const good = lookFromProject({ name: 'Clinic', setting: [{ name: 'emailLogo', valueString: 'Binary/abc-123' }] });
+    const bad = lookFromProject({ name: 'Clinic', setting: [{ name: 'emailLogo', valueString: 'https://other.example/x.png' }] });
+    expect(good.logo).toBe('Binary/abc-123');
+    expect(bad.logo).toBe('');
+    expect(renderSystemEmailHtml('Hi', 'Hello', good, true)).toContain('src="cid:clinic-logo"');
+    expect(renderSystemEmailHtml('Hi', 'Hello', good)).not.toContain('cid:clinic-logo');
+  });
 });
