@@ -5,16 +5,16 @@ import type { Project, User } from '@medplum/fhirtypes';
 import { randomUUID } from 'crypto';
 import { vi } from 'vitest';
 import { getConfig, loadTestConfig } from '../config/loader';
-import { sendEmail } from '../email/email';
+import { sendSystemEmail } from '../email/systemEmail';
 import type { SystemRepository } from '../fhir/repo';
 import { globalLogger } from '../logger';
 import { WELCOME_EMAIL_SUBJECT, buildWelcomeEmail, sendWelcomeEmail, welcomeEmailText } from './welcomeemail';
 
-vi.mock('../email/email');
+vi.mock('../email/systemEmail');
 
-const sendEmailMock = vi.mocked(sendEmail);
+const sendSystemEmailMock = vi.mocked(sendSystemEmail);
 
-// The repo is only forwarded to sendEmail (which is mocked), so a sentinel is fine.
+// The repo is only forwarded to sendSystemEmail (which is mocked), so a sentinel is fine.
 const systemRepo = { id: 'system' } as unknown as SystemRepository;
 
 const CTX = {
@@ -44,8 +44,8 @@ describe('Welcome email', () => {
   });
 
   beforeEach(() => {
-    sendEmailMock.mockReset();
-    sendEmailMock.mockResolvedValue(undefined);
+    sendSystemEmailMock.mockReset();
+    sendSystemEmailMock.mockResolvedValue(undefined);
   });
 
   describe('welcomeEmailText', () => {
@@ -58,11 +58,18 @@ describe('Welcome email', () => {
       expect(text).toContain('support@example.com');
     });
 
-    test('Includes planning as a top-level next step and indents the contribution link', () => {
+    test('Uses Sayvo wording and none of the Medplum links', () => {
       const text = welcomeEmailText(CTX);
-      expect(text).toContain('\n- Plan your application with an AI agent\n');
-      expect(text).toContain('https://www.medplum.com/docs/building-with-ai-coding-assistants#plan-your-application');
-      expect(text).toContain('\n    - Contribute:');
+      expect(text).toContain('Welcome to Sayvo!');
+      expect(text).toContain('The Sayvo Team');
+      expect(text).not.toContain('Medplum');
+      expect(text).not.toContain('medplum.com');
+      expect(text).not.toContain('discord');
+    });
+
+    test('Puts the two links in one paragraph so the HTML keeps them together', () => {
+      const text = welcomeEmailText(CTX);
+      expect(text).toContain('- Sign in to your project: https://app.example.com/signin\n- Invite your teammates');
     });
 
     test('Contains no markup or bold markers', () => {
@@ -80,12 +87,12 @@ describe('Welcome email', () => {
   });
 
   describe('buildWelcomeEmail', () => {
-    test('Sets recipient, subject, and a plain-text body only (no html)', () => {
+    test('Sets recipient, subject, and the plain text; the HTML is added when it is sent', () => {
       const options = buildWelcomeEmail('alex@example.com', CTX);
       expect(options.to).toBe('alex@example.com');
       expect(options.subject).toBe(WELCOME_EMAIL_SUBJECT);
+      expect(WELCOME_EMAIL_SUBJECT).toBe('Welcome to Sayvo');
       expect(options.text).toContain('Hamilton Project');
-      // Plain text only — no HTML part, keeping the message lightweight.
       expect(options.html).toBeUndefined();
       // from is resolved by sendEmail from server settings, not set here.
       expect(options.from).toBeUndefined();
@@ -93,14 +100,14 @@ describe('Welcome email', () => {
   });
 
   describe('sendWelcomeEmail', () => {
-    test('Sends to the project owner using server settings', async () => {
+    test('Sends to the project owner through the system email sender', async () => {
       const project = makeProject({ name: 'Hamilton Project' });
       const user = makeUser({ email: 'alex@example.com', firstName: 'Alexander' });
 
       await sendWelcomeEmail(systemRepo, project, user);
 
-      expect(sendEmailMock).toHaveBeenCalledTimes(1);
-      const [repoArg, optionsArg, projectArg] = sendEmailMock.mock.calls[0];
+      expect(sendSystemEmailMock).toHaveBeenCalledTimes(1);
+      const [repoArg, optionsArg, projectArg] = sendSystemEmailMock.mock.calls[0];
       expect(repoArg).toBe(systemRepo);
       expect(projectArg).toBe(project);
       expect(optionsArg.to).toBe('alex@example.com');
@@ -116,7 +123,7 @@ describe('Welcome email', () => {
 
       await sendWelcomeEmail(systemRepo, project, user);
 
-      const text = sendEmailMock.mock.calls[0][1].text as string;
+      const text = sendSystemEmailMock.mock.calls[0][1].text as string;
       expect(text).toContain('support@medplum.com');
       expect(text).not.toContain('"Medplum" <support@medplum.com>');
     });
@@ -127,8 +134,8 @@ describe('Welcome email', () => {
 
       await sendWelcomeEmail(systemRepo, project, user);
 
-      expect(sendEmailMock).toHaveBeenCalledTimes(1);
-      expect(sendEmailMock.mock.calls[0][1].text).toContain('your project');
+      expect(sendSystemEmailMock).toHaveBeenCalledTimes(1);
+      expect(sendSystemEmailMock.mock.calls[0][1].text).toContain('your project');
     });
 
     test('Does not send when the user has no email', async () => {
@@ -137,12 +144,12 @@ describe('Welcome email', () => {
 
       await sendWelcomeEmail(systemRepo, project, user);
 
-      expect(sendEmailMock).not.toHaveBeenCalled();
+      expect(sendSystemEmailMock).not.toHaveBeenCalled();
     });
 
     test('Swallows send failures and logs a warning', async () => {
       const warnSpy = vi.spyOn(globalLogger, 'warn').mockImplementation(() => undefined);
-      sendEmailMock.mockRejectedValueOnce(new Error('SES not configured'));
+      sendSystemEmailMock.mockRejectedValueOnce(new Error('SES not configured'));
 
       const project = makeProject();
       const user = makeUser();

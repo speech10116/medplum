@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: Copyright Orangebot, Inc. and Medplum contributors
 // SPDX-License-Identifier: Apache-2.0
+// Modified by Sayvo: the welcome email uses Sayvo wording and is sent through the system email sender, so it carries an HTML version.
 import type { WithId } from '@medplum/core';
 import { normalizeErrorString } from '@medplum/core';
 import type { Project, User } from '@medplum/fhirtypes';
 import type Mail from 'nodemailer/lib/mailer';
 import { getConfig } from '../config/loader';
-import { sendEmail } from '../email/email';
+import { sendSystemEmail } from '../email/systemEmail';
 import { extractEmailFromAddress } from '../email/utils';
 import type { SystemRepository } from '../fhir/repo';
 import { globalLogger } from '../logger';
@@ -19,45 +20,36 @@ export interface WelcomeEmailContext {
   readonly projectName: string;
   /** The first name of the project owner, if known. */
   readonly firstName?: string;
-  /** Base URL of the Medplum app, e.g. https://app.medplum.com/ */
+  /** Base URL of the app, e.g. https://app.example.com/ */
   readonly appBaseUrl: string;
-  /** Bare support email address, e.g. support@medplum.com (not the display-name form). */
+  /** Bare support email address, e.g. support@example.com (not the display-name form). */
   readonly supportEmail: string;
 }
 
 // ---------------------------------------------------------------------------
 // EMAIL COPY — edit freely below.
 //
-// The welcome email is sent as plain text only — no HTML — so it reads like a
-// normal, lightweight message rather than a formatted marketing email. Most
-// clients auto-link the bare URLs. Just edit the wording below.
+// This is the plain-text version. The HTML version is built from it when the email is sent, so blank lines
+// separate paragraphs and lines inside a paragraph stay together. Web addresses become links.
 // ---------------------------------------------------------------------------
 
-export const WELCOME_EMAIL_SUBJECT = 'Welcome to Medplum';
+export const WELCOME_EMAIL_SUBJECT = 'Welcome to Sayvo';
 
 export function welcomeEmailText(ctx: WelcomeEmailContext): string {
   const greeting = ctx.firstName ? `Hi ${ctx.firstName}` : 'Hi';
   return `${greeting},
 
-Welcome to Medplum! Your new project "${ctx.projectName}" is ready to go.
+Welcome to Sayvo! Your new project "${ctx.projectName}" is ready to go.
 
 Here are a few things to help you get started:
 
 - Sign in to your project: ${ctx.appBaseUrl}signin
-- Plan your application with an AI agent
-    Start with a copyable prompt to work through your requirements and save a
-    plan for implementation, whether you're customizing Medplum Provider or
-    building a custom app.
-    Get started: https://www.medplum.com/docs/building-with-ai-coding-assistants#plan-your-application
-- Read the docs: https://www.medplum.com/docs
-    - Contribute: https://github.com/medplum/medplum#contributing
 - Invite your teammates from the Admin panel: ${ctx.appBaseUrl}admin/users
 
-If you have any questions, just reply to this email or reach out to us at
-${ctx.supportEmail}. Also, join our community on Discord: https://discord.gg/medplum.
+If you have any questions, just reply to this email or reach out to us at ${ctx.supportEmail}.
 
 Thank you,
-The Medplum Team
+The Sayvo Team
 `;
 }
 
@@ -68,7 +60,7 @@ The Medplum Team
 /**
  * Builds the nodemailer options for the welcome email.
  *
- * Plain text only — no `html` part — so the message stays lightweight.
+ * Only the plain text is built here. sendSystemEmail adds the HTML version when the email is sent.
  *
  * The `from` address is intentionally NOT set here: `sendEmail` resolves it
  * from server settings (`supportEmail` / `approvedSenderEmails`) and any
@@ -106,7 +98,7 @@ export async function sendWelcomeEmail(
   }
 
   const config = getConfig();
-  // config.supportEmail may be in display-name form (`"Medplum" <support@medplum.com>`);
+  // config.supportEmail may be in display-name form (`"Sayvo" <support@example.com>`);
   // use the bare address for the body copy.
   const supportEmail = extractEmailFromAddress(config.supportEmail) ?? config.supportEmail;
   const options = buildWelcomeEmail(user.email, {
@@ -117,7 +109,7 @@ export async function sendWelcomeEmail(
   });
 
   try {
-    await sendEmail(systemRepo, options, project);
+    await sendSystemEmail(systemRepo, options, project);
   } catch (err) {
     globalLogger.warn('Failed to send welcome email', {
       projectId: project.id,

@@ -1,0 +1,92 @@
+name: NAS server tests
+
+# Runs the server tests that cover the files a change touches, before a PR merges and before the NAS image is built.
+# The full upstream suite is not run here: it uses Medplum's own 16-core runner and takes much longer.
+on:
+  pull_request:
+    branches: [main, deploy/nas-image]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: NAS server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_DB: medplum
+          POSTGRES_USER: medplum
+          POSTGRES_PASSWORD: medplum
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7
+        command: redis-server --requirepass medplum
+        options: >-
+          --health-cmd "redis-cli --no-auth-warning -a medplum ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Find the server files this change touches
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            BASE="${{ github.event.before }}"
+          else
+            BASE="HEAD~1"
+          fi
+          FILES=$(git diff --name-only --diff-filter=ACMR "$BASE" HEAD -- 'packages/server/src/*.ts' | sed 's#^packages/server/##' | tr '\n' ' ')
+          echo "Changed server files: ${FILES:-none}"
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+          if [ -z "$FILES" ]; then
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_files=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies
+        if: steps.changed.outputs.has_files == 'true'
+        run: npm ci
+
+      - name: Build
+        if: steps.changed.outputs.has_files == 'true'
+        run: npm run build
+
+      - name: Prepare the test database
+        if: steps.changed.outputs.has_files == 'true'
+        run: PGPASSWORD=medplum psql -h localhost -U medplum -d medplum -f ./postgres/init_test.sql
+
+      - name: Run the related server tests
+        if: steps.changed.outputs.has_files == 'true'
+        working-directory: packages/server
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: 5432
+          FILES: ${{ steps.changed.outputs.files }}
+        run: npx vitest related --run --passWithNoTests $FILES
